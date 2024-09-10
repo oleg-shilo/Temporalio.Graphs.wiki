@@ -29,6 +29,59 @@ Start --> Step1 --> Step2 --> StepN --> End
 
 However, this approach is inefficient if the WF contains a decision node. This is because Temporal does not recognize decisions as WF entities and relies on a programming language _condition_ expression to encode decisions. Thus decisions are not reflected in the Temporal dashboard(e.g. TimeLine view). Similarly, such decisions cannot be easily mocked/intercepted without deviating from the goal of this project.
 
-The solution to this problem is implementing Decisions as ordinary Tempral activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. Note, that some alternative architectural approaches without using `DecisionAttribute` are being considered as of 10 Sep 2024. 
+The solution to this problem is implementing Decisions as ordinary Tempral activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation the same way as other graph nodes (activities).
+
+```mermaid
+flowchart LR
+Start --> step1 --> a{decision1} --> step2 --> stepN --> End
+a{decision1} --> stepN
+```
+
+## Evolving Features
+
+Some product features are still evolving and may (or may not) change in the final product implementation.
+
+IE some alternative architectural approaches without using `DecisionAttribute` for graph decisions are being considered as of 10 Sep 2024. 
+
+An interesting "soul searching" is still taking place around syntactical expression concepts for decisions. Below are some of the considered concepts:
+
+Task: converting normal out-of-the-box Temporal decision/condition syntax into graph compatible activity-based definition::  
+```C#
+// normal non-graph syntax
+if (document.IsPdf)
+{
+    var result = await ExecuteActivityAsync(
+         (Activities b) => b.ConvertToDocAsync(document), options);
+} 
+
+// graph-compatible syntax as of v1.0.0.alpha2
+bool isPdf = await this.Decision(() => IsPdf(document));
+if (isPdf)
+{
+    var result = await ExecuteActivityAsync(
+         (Activities b) => b.ConvertToDocAsync(document), options);
+}
+```
+
+Alternatives:
+```c#
+bool isPdf = await this.Decision(() => document.IsPdf);
+if (isPdf)
+. . .
+```
+
+```c#
+bool isPdf = await this.Decision("IsPdf", document.IsPdf);
+if (isPdf)
+. . .
+```
+
+```c#
+bool isPdf = await document.IsPdf.ToDecision("IsPdf");
+if (isPdf)
+. . .
+```
+
+
 
 
