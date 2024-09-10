@@ -131,3 +131,9 @@ var isApproved = await Execute.WaitConditionAsync("IsApproved",
                                                   () => _readyToPublish, TimeSpan.FromDays(1));
 
 ```
+
+```c#
+var isApproved = await Execute.WaitConditionAsync(nameof(isApproved), 
+                                                  () => _readyToPublish, TimeSpan.FromDays(1));
+
+```
