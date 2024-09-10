@@ -112,6 +112,22 @@ var isApproved = await Workflow.WaitConditionAsync(
 
 Waiting for a day as in the code above when generating a graph is not an option. So some syntax for that is also needed.
 
+Possible approaches:
 
+```c#
+var isApproved = await Workflow.WaitConditionAsync(() => _readyToPublish, TimeSpan.FromDays(1))
+                               .AsWaitAction("IsApproved");
 
+```
 
+```c#
+var isApproved = await this.WaitAction("IsApproved",
+                            Workflow.WaitConditionAsync(() => _readyToPublish, TimeSpan.FromDays(1));
+
+```
+
+```c#
+var isApproved = await Execute.WaitConditionAsync("IsApproved", 
+                                                  () => _readyToPublish, TimeSpan.FromDays(1));
+
+```
