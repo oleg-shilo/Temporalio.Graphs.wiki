@@ -93,14 +93,24 @@ bool isPdf = await document.IsPdf.ToDecision("Checking If The Document Is A Pdf"
 . . .
 
 // thank God for CallerArgumentExpression
-static bool ToDecision(this bool result, [CallerArgumentExpression("result")] string dcisionName = "")
+static async Task<bool> ToDecision(this bool result, [CallerArgumentExpression("result")] string decisionName = "")
 {
-    Console.WriteLine($"Variable name is \"{dcisionName}\"; value is \"{result}\".");
-    // add step with the dcisionName to the graph definition
+    Console.WriteLine($"Variable name is \"{decisionName }\"; value is \"{result}\".");
+    //Add the step with the decisionName to the graph definition
     return result;
 }
 ```
 
+Another challenge is to mock temporal `WaitConditions`:
+
+```c#
+var isApproved = await Workflow.WaitConditionAsync(
+    () => _readyToPublish,
+    TimeSpan.FromDays(1)
+);
+```
+
+Waiting for a day as in the code above when generating a graph is not an option. So some syntax for that is also needed.
 
 
 
