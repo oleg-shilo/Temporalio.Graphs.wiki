@@ -5,7 +5,7 @@ This page is a repository for architectural decisions and considerations.
 
 ## The Goal
 
-The ultimate goal of `Temporaio.Graphs` is to allow generating WF graph from a plain-vanilla WF definition without (or with minimal) changes to the actual definition. But rather modifying the initialization of the WF worker. 
+The ultimate goal of `Temporaio.Graphs` is to allow generating WF graph from a plain-vanilla WF definition without (or with minimal) changes to the actual definition and without introducing too much graph-specific syntax. But rather modifying the initialization of the WF worker. 
 
 ## Architectural Considerations
 
