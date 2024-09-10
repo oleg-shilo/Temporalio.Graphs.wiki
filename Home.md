@@ -71,6 +71,12 @@ if (isPdf)
 ```
 
 ```c#
+bool isPdf = await this.Decision(document.IsPdf);
+if (isPdf)
+. . .
+```
+
+```c#
 bool isPdf = await this.Decision("IsPdf", document.IsPdf);
 if (isPdf)
 . . .
