@@ -76,11 +76,31 @@ if (isPdf)
 . . .
 ```
 
+**This one is the most promising:**
+
 ```c#
 bool isPdf = await document.IsPdf.ToDecision("IsPdf");
 if (isPdf)
 . . .
 ```
+It is possible even in this form:
+
+```c#
+bool isPdf = await document.IsPdf.ToDecision("IsPdf");
+bool isPdf = await document.IsPdf.ToDecision();
+bool isPdf = await document.IsPdf.ToDecision("Checking If The Document Is A Pdf");
+
+. . .
+
+// thank God for CallerArgumentExpression
+static bool ToDecision(this bool result, [CallerArgumentExpression("result")] string dcisionName = "")
+{
+    Console.WriteLine($"Variable name is \"{dcisionName}\"; value is \"{result}\".");
+    // add step with the dcisionName to the graph definition
+    return result;
+}
+```
+
 
 
 
