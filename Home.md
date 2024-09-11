@@ -43,9 +43,12 @@ Some product features are still evolving and may (or may not) change in the fina
 
 IE some alternative architectural approaches without using `DecisionAttribute` for graph decisions are being considered as of 10 Sep 2024. 
 
-An interesting "soul searching" is still taking place around syntactical expression concepts for decisions. Below are some of the considered concepts:
+An interesting "soul searching" still takes place around syntactical expression concepts for decisions. Below are some of the considered concepts:
 
-Task: converting normal out-of-the-box Temporal decision/condition syntax into graph compatible activity-based definition::  
+### Decision node
+
+Task: converting normal out-of-the-box Temporal decision/condition syntax into graph-compatible activity-based definition:
+  
 ```C#
 // normal non-graph syntax
 if (document.IsPdf)
@@ -63,49 +66,79 @@ if (isPdf)
 }
 ```
 
-Alternatives:
-```c#
-bool isPdf = await this.Decision(() => document.IsPdf);
-if (isPdf)
-. . .
-```
+Handling `document: null` is difficult for all non-expression based syntax. If it is the direction to go with then we may need mocking document object in teh Activity interceptor.
 
-```c#
-bool isPdf = await this.Decision(document.IsPdf);
-if (isPdf)
-. . .
-```
+- ```c#
+  bool isPdf = await this.Decision(() => document.IsPdf);
+  if (isPdf)
+  . . .
+  ```
+  bad: expression makes it somewhat verbose<br>
+  good: `document: null` can be handled, no other syntax constructs
 
-```c#
-bool isPdf = await this.Decision("IsPdf", document.IsPdf);
-if (isPdf)
-. . .
-```
+- ```c#
+  bool isPdf = await this.Decision(document.IsPdf);
+  if (isPdf)
+  . . .
+  ```
+  bad: handling `document: null` is problematic <br>
+  good: clean, no other syntax constructs
 
-**This one is the most promising:**
+- ```c#
+  bool isPdf = await document.IsPdf();
+  if (isPdf)
+  . . .
+  class Document
+  {
+      public bool IsPdf = true;
+  }
+  
+  static async Task<bool> IsPdf(this Document state)
+  {
+      Console.WriteLine($"Decision name is \"{nameof(IsPdf)}\"; value is \"{state?.IsPdf}\".");
+      // add step with the dcisionName to the graph definition
+      return state?.IsPdf == true;
+  }
+  ```
+  bad: extra syntax sugar<br>
+  good: very clean, `document: null` can be handled, allows reflection based validation
 
-```c#
-bool isPdf = await document.IsPdf.ToDecision("IsPdf");
-if (isPdf)
-. . .
-```
-It is possible even in this form:
+- ```c#
+  bool isPdf = await this.Decision("IsPdf", document.IsPdf);
+  if (isPdf)
+  . . .
+  ```
+  bad: handling `document: null` is problematic, hard-codded decision name<br>
+  good: relatively clean
 
-```c#
-bool isPdf = await document.IsPdf.ToDecision("IsPdf");
-bool isPdf = await document.IsPdf.ToDecision();
-bool isPdf = await document.IsPdf.ToDecision("Checking If The Document Is A Pdf");
+- **This one is one of the most promising:**
 
-. . .
-
-// thank God for CallerArgumentExpression
-static async Task<bool> ToDecision(this bool result, [CallerArgumentExpression("result")] string decisionName = "")
-{
-    Console.WriteLine($"Variable name is \"{decisionName }\"; value is \"{result}\".");
-    //Add the step with the decisionName to the graph definition
-    return result;
-}
-```
+  ```c#
+  bool isPdf = await document.IsPdf.ToDecision();
+  if (isPdf)
+  . . .
+  ```
+  bad: handling `document: null` is problematic<br>
+  good: clean<br>
+  But the syntax is great. It is possible even in these forms:
+  
+  ```c#
+  bool isPdf = await ToDecision(document?.IsPdf); // possible way of handling document:null
+  bool isPdf = await document.IsPdf.ToDecision();
+  bool isPdf = await document.IsPdf.ToDecision("IsPdf");
+  bool isPdf = await document.IsPdf.ToDecision("Checking If The Document Is A Pdf");
+  
+  . . .
+  
+  // thank God for CallerArgumentExpression
+  static async Task<bool> ToDecision(this bool result, [CallerArgumentExpression("result")] string decisionName = "")
+  {
+      Console.WriteLine($"Variable name is \"{decisionName }\"; value is \"{result}\".");
+      //Add the step with the decisionName to the graph definition
+      return result;
+  }
+  ```
+### Waiting-for-signal node
 
 Another challenge is to mock temporal `WaitConditions`:
 
