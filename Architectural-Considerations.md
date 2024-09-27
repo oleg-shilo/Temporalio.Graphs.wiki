@@ -58,6 +58,7 @@ if (needToConvert)
 } 
 
 // graph-compatible syntax
+
 bool needToConvert = await WF.Decision(() => BankingActivities.NeedToConvert(details));
 // or
 bool needToConvert = await (details?.Currency != "AUD").ToDecision();
@@ -83,10 +84,14 @@ var isApproved = await Workflow.WaitConditionAsync(
 Waiting for a day as in the code above when generating a graph is not an option. So an identical syntax for `WaitConditionAsync` is available with the `Temporalio.Graphs.WF` class:
 
 ```c#
+// emitting "Ready To Publish" graph node
 var isApproved = await WF.WaitConditionAsync(() => _readyToPublish, TimeSpan.FromDays(1));
+
 // or 
+
+// emitting "Is Approved" graph node
 var isApproved = await WF.WaitConditionAsync(
        () => _readyToPublish, 
        TimeSpan.FromDays(1), 
-       conditionName: "IsApproved");
+       conditionName: "Is Approved");
 ```
