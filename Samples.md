@@ -19,7 +19,27 @@ This sample demonstrates how to integrate Mermaid diagrams in the HTML content a
 This page is a great way to verify the accuracy of the graph generated with Temporalio.Graphs. See the [live interactive demo](https://www.cs-script.net/Temporalio.Graphs/Samples/wf.mermaid.sim.html)). 
 
 
-## MoneyTransfer.Graph.Client
+## MoneyTransfer Graph Client
+
+[Samples/MoneyTransfer.Graph.Client](https://github.com/oleg-shilo/Temporalio.Graphs/blob/main/Samples/MoneyTransfer.Graph.Client)
+
+This sample is a .NET Web application that demonstrates how to:
+- Retrieve from the Temporal server information about:
+  - Initiated workflows
+  - Logical workflow queues (e.g. pending, in-progress, completed) 
+  - Specific workflow information
+  - Specific workflow event history
+- Start a new workflow
+- Start/Stop the local Temporal server 
+- Start/Stop the workflow worker 
+- Integrate the workflow graph:
+  - Render the workflow graph diagram from the Mermaid definition produced by the [Samples/MoneyTransferWorker](https://github.com/oleg-shilo/Temporalio.Graphs/tree/main/Samples/MoneyTransferWorker) sample during the Release build.
+  - Show the current workflow step
+  - Handle user interactions with graph nodes 
+
+_**Limitations:**_ This sample is deliberately designed to have no dependencies on any web frameworks/libraries. Thus it is a pure proof of concept xercise. 
+
+Below is the screenshot of the working application: 
 
 ![image](https://github.com/user-attachments/assets/05e20234-4719-4aa7-8538-266da14ff921)
 
