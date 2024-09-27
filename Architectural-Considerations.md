@@ -1,0 +1,92 @@
+The major aspects of this project are covered by the [project home page](https://github.com/oleg-shilo/Temporalio.Graphs).
+This page is a repository for architectural decisions and considerations.
+
+---
+
+## The Goal
+
+The ultimate goal of `Temporaio.Graphs` is to allow generating WF graph from a plain-vanilla WF definition without (or with minimal) changes to the actual definition and without introducing too much graph-specific syntax. But rather modifying the initialization of the WF worker. 
+
+## Architectural Considerations
+
+When it comes to generating a graph (e.g. DAG) from the Temporal workflow definition there are two logical choices:
+- Parsing WF definition code.
+- Running the WF with mocked activities and recording all "visits" (logging) in a complete graph.
+
+Parsing, while possible, is a challenging task that is hard to implement reliably.
+This project opted for a mocked-run approach as more accurate concerning the graph generation outcome.  
+
+Mocking also has a few possible approaches. The traditional interface-based mocking that works well in unit testing is not so great with temporal WFs. This is because it would mean losing that fantastic level of flexibility that makes Temporal so great. IE Activities are not objects of the certain interface but behaviour, the methods (even static methods). Another drawback is that interface-based mocking would require "intrusion" in the WF definition. And this will go against the goal of this project. 
+
+Mocking is implemented via `ActivityInterceptor` concepts available with temporal SDK. Thus if a workflow is executed in the graph-generation mode the interceptor records the activity execution request and instead of executing the requested activity simply passes the flow to the next activity in the workflow.
+
+This simple technique works perfectly with any linear WF definition like this:
+
+```mermaid
+flowchart LR
+Start --> Step1 --> Step2 --> StepN --> End
+```
+
+However, this approach is inefficient if the WF contains a decision node. This is because Temporal does not recognize decisions as WF entities and relies on a programming language _condition_ expression to encode decisions. Thus decisions are not reflected in the Temporal dashboard(e.g. TimeLine view). Similarly, such decisions cannot be easily mocked/intercepted without deviating from the goal of this project.
+
+The solution to this problem is implementing Decisions as ordinary Tempral activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation the same way as other graph nodes (activities).
+
+```mermaid
+flowchart LR
+Start --> step1 --> a{decision1} --> step2 --> stepN --> End
+a{decision1} --> stepN
+```
+
+## Evolving Features
+
+Some product features are still evolving and may (or may not) change in the final product implementation.
+
+IE some alternative architectural approaches without using `DecisionAttribute` for graph decisions are being considered as of 10 Sep 2024. 
+
+An interesting "soul searching" still takes place around syntactical expression concepts for decisions. Below are some of the considered concepts:
+
+### Decision node
+
+Task: converting normal out-of-the-box Temporal decision/condition syntax into graph-compatible activity-based definition:
+  
+```C#
+// normal non-graph syntax
+if (document.IsPdf)
+{
+    var result = await ExecuteActivityAsync(
+         (Activities b) => b.ConvertToDocAsync(document), options);
+} 
+
+// graph-compatible syntax
+bool needToConvert = await WF.Decision(() => BankingActivities.NeedToConvert(details));
+// or
+bool needToConvert = await (details?.Currency != "AUD").ToDecision();
+. . .
+if (needToConvert )
+{
+    await ExecuteActivityAsync(
+        () => BankingActivities.ConvertCurrencyAsync(details), options);
+}
+```
+
+### Waiting-for-signal node
+
+Another challenge is to mock temporal `WaitConditions`:
+
+```c#
+var isApproved = await Workflow.WaitConditionAsync(
+    () => _readyToPublish,
+    TimeSpan.FromDays(1)
+);
+```
+
+Waiting for a day as in the code above when generating a graph is not an option. So an identical syntax for `WaitConditionAsync` is available with the `Temporalio.Graphs.WF` class:
+
+```c#
+var isApproved = await WF.WaitConditionAsync(() => _readyToPublish, TimeSpan.FromDays(1));
+// or 
+var isApproved = await WF.WaitConditionAsync(
+       () => _readyToPublish, 
+       TimeSpan.FromDays(1), 
+       conditionName: "IsApproved");
+```
