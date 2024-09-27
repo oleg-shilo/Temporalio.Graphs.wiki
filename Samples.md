@@ -37,11 +37,12 @@ This sample is a .NET Web application that demonstrates how to:
   - Show the current workflow step
   - Handle user interactions with graph nodes 
 
-_**Limitations:**_ This sample is deliberately designed to have no dependencies on any web frameworks/libraries and not to adhere to proper coding standards. It is a quick-and-dirty pure proof of concept exercise that helps developers to show "how-to" but does not provide any production strength solution. 
+_**Limitations:**_ This sample is deliberately designed to have no dependencies on any web frameworks/libraries and not to adhere to proper coding standards. It is a quick-and-dirty pure proof of concept exercise that helps developers to show "how-to" but does not provide any solution of a production strength. 
 
 Below is the screenshot of the working application: 
 
-![image](https://github.com/user-attachments/assets/05e20234-4719-4aa7-8538-266da14ff921)
+![image](https://github.com/user-attachments/assets/de79e517-a2f6-40a0-8114-a578e1571b17)
+
 
 
 
