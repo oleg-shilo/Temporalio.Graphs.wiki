@@ -20,16 +20,21 @@ Mocking also has a few possible approaches. The traditional interface-based mock
 
 Mocking is implemented via `ActivityInterceptor` concepts available with temporal SDK. Thus if a workflow is executed in the graph-generation mode the interceptor records the activity execution request and instead of executing the requested activity simply passes the flow to the next activity in the workflow.
 
-This simple technique works perfectly with any linear WF definition like this:
+### Activity Nodes
+
+This simple mocking technique works perfectly with any linear WF definition like this:
 
 ```mermaid
 flowchart LR
 Start --> Step1 --> Step2 --> StepN --> End
 ```
+The graph definition above can be produced for a straightforward WF definition without any special syntax.
 
-However, this approach is inefficient if the WF contains a decision node. This is because Temporal does not recognize decisions as WF entities and relies on a programming language _condition_ expression to encode decisions. Thus decisions are not reflected in the Temporal dashboard(e.g. TimeLine view). Similarly, such decisions cannot be easily mocked/intercepted without deviating from the goal of this project.
+### Decision Nodes
 
-The solution to this problem is implementing Decisions as ordinary Tempral activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation the same way as other graph nodes (activities).
+However, the described approach is insufficient if the WF contains a decision node. This is because Temporal does not recognize decisions as WF entities and relies on a programming language _condition_ expression to encode decisions. Thus decisions are not reflected in the Temporal dashboard(e.g. TimeLine view). Similarly, such decisions cannot be easily mocked/intercepted without deviating from the goal of this project.
+
+The solution to this problem is implementing Decisions as ordinary Tempral activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation in the same way as other graph nodes (activities).
 
 ```mermaid
 flowchart LR
@@ -37,110 +42,33 @@ Start --> step1 --> a{decision1} --> step2 --> stepN --> End
 a{decision1} --> stepN
 ```
 
-## Evolving Features
-
-Some product features are still evolving and may (or may not) change in the final product implementation.
-
-IE some alternative architectural approaches without using `DecisionAttribute` for graph decisions are being considered as of 10 Sep 2024. 
-
-An interesting "soul searching" still takes place around syntactical expression concepts for decisions. Below are some of the considered concepts:
-
-### Decision node
-
-Task: converting normal out-of-the-box Temporal decision/condition syntax into graph-compatible activity-based definition:
+And this is how you can convert normal out-of-the-box Temporal decision/condition expression syntax into graph-compatible activity-based definition:
   
 ```C#
 // normal non-graph syntax
-if (document.IsPdf)
-{
-    var result = await ExecuteActivityAsync(
-         (Activities b) => b.ConvertToDocAsync(document), options);
-} 
+bool needToConvert = (payment?.Currency != "AUD");
 
-// graph-compatible syntax as of v1.0.0.alpha2
-bool isPdf = await this.Decision(() => IsPdf(document));
-if (isPdf)
+// graph-compatible syntax
+
+bool needToConvert = await (payment?.Currency != "AUD").ToDecision();
+
+// or
+
+// NeedToConvert may do even more complicated logic
+bool needToConvert = await WF.Decision(() => BankingActivities.NeedToConvert(payment)); 
+
+. . .
+
+if (needToConvert)
 {
-    var result = await ExecuteActivityAsync(
-         (Activities b) => b.ConvertToDocAsync(document), options);
+    await ExecuteActivityAsync(
+        () => BankingActivities.ConvertCurrencyAsync(payment), options);
 }
 ```
 
-Handling `document: null` is difficult for all non-expression based syntax. If it is the direction to go with then we may need mocking document object in teh Activity interceptor.
-
-- ```c#
-  bool isPdf = await this.Decision(() => document.IsPdf);
-  if (isPdf)
-  . . .
-  ```
-  bad: expression makes it somewhat verbose<br>
-  good: `document: null` can be handled, no other syntax constructs
-
-- ```c#
-  bool isPdf = await this.Decision(document.IsPdf);
-  if (isPdf)
-  . . .
-  ```
-  bad: handling `document: null` is problematic <br>
-  good: clean, no other syntax constructs
-
-- ```c#
-  bool isPdf = await document.IsPdf();
-  if (isPdf)
-  . . .
-  class Document
-  {
-      public bool IsPdf = true;
-  }
-  
-  static async Task<bool> IsPdf(this Document state)
-  {
-      Console.WriteLine($"Decision name is \"{nameof(IsPdf)}\"; value is \"{state?.IsPdf}\".");
-      // add step with the dcisionName to the graph definition
-      return state?.IsPdf == true;
-  }
-  ```
-  bad: extra syntax sugar<br>
-  good: very clean, `document: null` can be handled, allows reflection based validation
-
-- ```c#
-  bool isPdf = await this.Decision("IsPdf", document.IsPdf);
-  if (isPdf)
-  . . .
-  ```
-  bad: handling `document: null` is problematic, hard-codded decision name<br>
-  good: relatively clean
-
-- **This one is one of the most promising:**
-
-  ```c#
-  bool isPdf = await document.IsPdf.ToDecision();
-  if (isPdf)
-  . . .
-  ```
-  bad: handling `document: null` is problematic<br>
-  good: clean<br>
-  But the syntax is great. It is possible even in these forms:
-  
-  ```c#
-  bool isPdf = await ToDecision(document?.IsPdf); // possible way of handling document:null
-  bool isPdf = await document.IsPdf.ToDecision();
-  bool isPdf = await document.IsPdf.ToDecision("IsPdf");
-  bool isPdf = await document.IsPdf.ToDecision("Checking If The Document Is A Pdf");
-  
-  . . .
-  
-  // thank God for CallerArgumentExpression
-  static async Task<bool> ToDecision(this bool result, [CallerArgumentExpression("result")] string decisionName = "")
-  {
-      Console.WriteLine($"Variable name is \"{decisionName }\"; value is \"{result}\".");
-      //Add the step with the decisionName to the graph definition
-      return result;
-  }
-  ```
 ### Waiting-for-signal node
 
-Another challenge is to mock temporal `WaitConditions`:
+If you want to integrate in your Workflow graph some WaitConditions it is a bit harder to achieve because Temporal offers no way for mocking WaitConditions with interceptors. The solution to this problem is to encode WaitCondition as a Decition Action that returns `true` if the condition signals and `false` if it times out. This way the ...   
 
 ```c#
 var isApproved = await Workflow.WaitConditionAsync(
