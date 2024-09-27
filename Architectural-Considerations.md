@@ -9,6 +9,8 @@ The ultimate goal of `Temporaio.Graphs` is to allow generating WF graph from a p
 
 ## Architectural Considerations
 
+### Mocking
+
 When it comes to generating a graph (e.g. DAG) from the Temporal workflow definition there are two logical choices:
 - Parsing WF definition code.
 - Running the WF with mocked activities and recording all "visits" (logging) in a complete graph.
@@ -20,16 +22,22 @@ Mocking also has a few possible approaches. The traditional interface-based mock
 
 Mocking is implemented via `ActivityInterceptor` concepts available with temporal SDK. Thus if a workflow is executed in the graph-generation mode the interceptor records the activity execution request and instead of executing the requested activity simply passes the flow to the next activity in the workflow.
 
-This simple technique works perfectly with any linear WF definition like this:
+### Activity Nodes
+
+This activity interception technique works perfectly with any linear WF definition like this:
 
 ```mermaid
 flowchart LR
 Start --> Step1 --> Step2 --> StepN --> End
 ```
 
-However, this approach is inefficient if the WF contains a decision node. This is because Temporal does not recognize decisions as WF entities and relies on a programming language _condition_ expression to encode decisions. Thus decisions are not reflected in the Temporal dashboard(e.g. TimeLine view). Similarly, such decisions cannot be easily mocked/intercepted without deviating from the goal of this project.
+Basically, all activities are executed and recorded in the mocked mode from the start to the end.
 
-The solution to this problem is implementing Decisions as ordinary Tempral activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation the same way as other graph nodes (activities).
+## Decision node
+
+However, the raw interception approach is insufficient if the WF contains a decision node. This is because Temporal does not recognize decisions as WF entities and relies on a programming language _condition_ expression to encode decisions. Thus decisions are not reflected in the Temporal dashboard(e.g. TimeLine view). Similarly, such decisions cannot be easily mocked/intercepted without deviating from the goal of this project.
+
+The solution to this problem is implementing Decisions as ordinary Temporal activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation the same way as other graph nodes (activities).
 
 ```mermaid
 flowchart LR
@@ -37,24 +45,16 @@ Start --> step1 --> a{decision1} --> step2 --> stepN --> End
 a{decision1} --> stepN
 ```
 
-## Evolving Features
+Temporalio.Graphs API allows achieving this with very little adjustment to the normal workflow definition.
 
-Some product features are still evolving and may (or may not) change in the final product implementation.
-
-IE some alternative architectural approaches without using `DecisionAttribute` for graph decisions are being considered as of 10 Sep 2024. 
-
-An interesting "soul searching" still takes place around syntactical expression concepts for decisions. Below are some of the considered concepts:
-
-### Decision node
-
-Task: converting normal out-of-the-box Temporal decision/condition syntax into graph-compatible activity-based definition:
+Converting normal out-of-the-box Temporal decision/condition syntax into graph-compatible activity-based definition:
   
 ```C#
 // normal non-graph syntax
-if (document.IsPdf)
+if (needToConvert)
 {
     var result = await ExecuteActivityAsync(
-         (Activities b) => b.ConvertToDocAsync(document), options);
+         () => BankingActivities.NeedToConvert(details));
 } 
 
 // graph-compatible syntax
