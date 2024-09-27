@@ -37,7 +37,7 @@ Basically, all activities are executed and recorded in the mocked mode from the 
 
 However, the raw interception approach is insufficient if the WF contains a decision node. This is because Temporal does not recognize decisions as WF entities and relies on a programming language _condition_ expression to encode decisions. Thus decisions are not reflected in the Temporal dashboard(e.g. TimeLine view). Similarly, such decisions cannot be easily mocked/intercepted without deviating from the goal of this project.
 
-The solution to this problem is implementing Decisions as ordinary Temporal activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation the same way as other graph nodes (activities).
+The solution to this problem is implementing Decisions as ordinary Temporal activities that return boolean and are marked with a special attribute `[DecisionAttribute]`. This allows recording decisions during the graph generation in the same way as other graph nodes (activities).
 
 ```mermaid
 flowchart LR
@@ -48,25 +48,33 @@ a{decision1} --> stepN
 Temporalio.Graphs API allows achieving this with very little adjustment to the normal workflow definition.
 
 Converting normal out-of-the-box Temporal decision/condition syntax into graph-compatible activity-based definition:
-  
+
+Normal non-graph-compatible syntax:  
 ```C#
-// normal non-graph syntax
+bool needToConvert = (payment?.Currency != "AUD");
+
 if (needToConvert)
 {
     var result = await ExecuteActivityAsync(
-         () => BankingActivities.NeedToConvert(details));
+         () => BankingActivities.NeedToConvert(payment));
 } 
+```
 
-// graph-compatible syntax
+Graph-compatible syntax:
+```c#
+bool needToConvert = await (payment?.Currency != "AUD").ToDecision();
 
-bool needToConvert = await WF.Decision(() => BankingActivities.NeedToConvert(details));
 // or
-bool needToConvert = await (details?.Currency != "AUD").ToDecision();
+
+// BankingActivities.NeedToConvert may do even more complicated logic
+bool needToConvert = await WF.Decision(() => BankingActivities.NeedToConvert(payment)); 
+
 . . .
+
 if (needToConvert )
 {
-    await ExecuteActivityAsync(
-        () => BankingActivities.ConvertCurrencyAsync(details), options);
+    var result = await ExecuteActivityAsync(
+        () => BankingActivities.ConvertCurrencyAsync(payment), options);
 }
 ```
 
@@ -78,17 +86,17 @@ _Temporalio.Graphs_ also allows you to integrate a WaitCondition into your Workf
 
 Fortunately _Temporalio.Graphs_ does the heavy lifting and you don't need to do much to make WaitCondition graph-compatible. Even your WaitCondition syntax does not need to change. You only need to use an identical method signature but from a different class `Temporalio.Graphs.WF`:
 
+Normal non-graph-compatible syntax:  
+
 ```c#
-// normal non-grapth syntax
 var isApproved = await Workflow.WaitConditionAsync(
     () => _readyToPublish,
     TimeSpan.FromDays(1));
 ```
-In normal mode, WaitCondition will be executed as usual. But in the graph-generation mode, a corresponding Decision Activity will be created on-fly and it will be handled (mocked/recorded) the same way as any other Decision Activity. And since Decision Activity is going to be mocked there will be no waiting for a signal as in normal mode. The execution will just fall through instead. 
+
+Graph-compatible syntax:
 
 ```c#
-// graph-compatible syntax
-
 // in graph node will emit "Ready To Publish" graph node 
 var isApproved = await WF.WaitConditionAsync(
     () => _readyToPublish, 
