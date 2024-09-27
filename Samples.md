@@ -25,13 +25,11 @@ This page is a great way to verify the accuracy of the graph generated with Temp
 
 This sample is a .NET Web application that demonstrates how to:
 - Retrieve from the Temporal server information about:
-  - Initiated workflows
-  - Logical workflow queues (e.g. pending, in-progress, completed) 
-  - Specific workflow information
-  - Specific workflow event history
+  - Initiated workflows (e.g. pending, in-progress, completed) 
+  - Specific workflow details and event history
 - Start a new workflow
-- Start/Stop the local Temporal server 
-- Start/Stop the workflow worker 
+- Start a special type of workflow that mocks all activities and returns Mermaid graph definition
+- Start/Stop the local Temporal server or workflow worker 
 - Integrate the workflow graph:
   - Render the workflow graph diagram from the Mermaid definition produced by the [Samples/MoneyTransferWorker](https://github.com/oleg-shilo/Temporalio.Graphs/tree/main/Samples/MoneyTransferWorker) sample during the Release build.
   - Show the current workflow step
