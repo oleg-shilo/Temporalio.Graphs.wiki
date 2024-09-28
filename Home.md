@@ -1,42 +1,41 @@
-## Problem Statement
+## Overview
 
-When it comes to the WorkFlow (WF) engines, many of them based on the concept of [Directed Acyclic Graph](https://en.wikipedia.org/wiki/Directed_acyclic_graph) (DAG). 
+_Note: this project specifically targets .NET binding for Temporal. However the concept is used in this solution is simple to implement in any other Temporal SDK (language)._
 
-The obvious limitation of DAG (inability to support loops) comes with the great benefit - visualizing the whole WF is easy as it is often defined up front as a DSL specification of the complete graph.
+_Temporalio.Graphs_ is a library (NuGet package) that can be used to generate a complete WF graph by running the WF in the mocked-run mode when WF activities are mocked and instead of being executed the activities simply  trigger logging WF steps that become the specification of the complete WF graph.
 
-Temporal belongs to the DAG-less family of WF engines. Thus, of the box, it offers somewhat limited visualization capabilities that are sacrificed for the more flexible architecture.  
+To achieve that you will need to add `Temporalio.Graphs` NuGet package to your worker project and then add a special graph-building interceptor and register the special activity defined in the `Temporalio.Graphs.GenericActivities` class.
 
-Temporal (out of the box) only offers the WF visualization for the already executed steps - Timeline View. This creates a capability gap for the UI scenarios when it is beneficial to see the whole WH regardless how far the execution progressed. The problem has been detected and even [discussed](https://community.temporal.io/t/see-workflow-as-a-dag/2010) in the Temporal community but without any significant progress in addressing it. 
+These are the step-by-step instructions:
 
-This project is an attempt to feel this gap.
-
-## Solution
-_Note: this project specifically trargets .NET binding for Temporal._
-
-`Temporalio.Graphs` is a library (NuGet package) that can be used to generate a complete WF graph by running the WF in the mocked-run mode when all WF activities are mocked and only log the graph steps during the execution.
-
-In order to achieve that you will need to add `Temporalio.Graphs` NuGet package to your worker project and then do the following steps:
-
-- Add `GraphBuilder` to your worker as an interceptor in the Program.cs file:
+- Add `GraphBuilder` to your worker as an interceptor and GenericActivities in the Program.cs file:
+  
   ```c#
-   var workerOptions = new TemporalWorkerOptions(taskQueue: "MONEY_TRANSFER_TASK_QUEUE")
-   {
-       Interceptors = [new Temporalio.Graphs.GraphBuilder()]
-   };
-   . . .
-   using var worker = new TemporalWorker(client, workerOptions);
+  var workerOptions = new TemporalWorkerOptions(taskQueue: "MONEY_TRANSFER_TASK_QUEUE")
+  {
+      Interceptors = [new Temporalio.Graphs.GraphBuilder()]
+  };
+  
+  workerOptions
+    .AddAllActivities<Temporalio.Graphs.GenericActivities>() // Register graph "assistance" activity 
+    .AddAllActivities(activities)                            // Register your activities
+    .AddWorkflow<MoneyTransferWorkflow>();                   // Register your workflow
+
+  . . .
+  
+  using var worker = new TemporalWorker(client, workerOptions);
   ```
   
-That's it. Now you can run your WF either as normal or in a graph-generation mode when all WF actions are replaced at runtime with mocks and the graph definition is generated. 
+That's it. Now your solution is compatible with WF graph generation. Your WF worker is still as normal as it was before the change. The only change is that it is now capable of building the graph of your WF if it is executed in the graph-building mode. Thus in the graph-generation mode, the WF actions are mocked at runtime and instead the graph definition with the action names as graph nodes is generated. 
 
-This is how you can do it from the worker application.
+This is how you can switch between normal and graph-generation modes based on CLI arguments of your worker process.
 
 ```c#
 bool isBuildingGraph = args.Contains("-graph");
 
 if (isBuildingGraph)
 {
-    interceptor.Context = new Temporalio.Graphs.ExecutionContext(
+    interceptor.Context = new (
         IsBuildingGraph: true,
         ExitAfterBuildingGraph: true,
         GraphOutputFile: typeof(MoneyTransferWorkflow).Assembly.Location.ChangeExtension(".graph"));
@@ -50,9 +49,48 @@ else
     . . .
 ```
 
-When the graph is generated its definition (see section below) is printed in the console window. Alternatively you can redirect it to the file (UNC or relative to the worker location). Use `ExecutionContext.GraphOutputFile` for that.  
+When the graph is generated its definition (see code above) is written in the `*.graph` file next to the worker assembly file.
 
-Note WF decision is a special type of a WF action (step) that requires special way of declaring it. This is because Temporal does not recognize Decision as a fist class citizen but instead lets user encoding WS decision nodes as simple programming language conditional statements. This works quite well as Temporal is not concern about the graphs but only logs. However if you are building the graph and wantto capture the decision node then you need to encode it as an Activity which returns either `"True"` or `"False"` strings. You will also need to mark this activity with a new attribute `DecicionAttribute`:
+Note, that you can also generate the graph when you run your worker in the normal mode. You only need to supply `Temporalio.Graphs.GraphBuilingContext` as input for your workflow when you start it. The result of such a workflow will be the graph definition. See the [samples page](https://github.com/oleg-shilo/Temporalio.Graphs/wiki/Samples#moneytransfer-graph-client) for that.
+
+When it comes to the way the WF grap is defined it needs to be simple and easy to work with format/syntax. In _Temporalio.Graph_ the primary syntax for graphs is Mermaid. Below is an example of the graph built for a sample WF:
+
+WF graph definition:
+
+   ````markdown
+   ```mermaid
+   flowchart LR
+   s((Start)) --> Withdraw --> 0{NeedToConvert} -- yes --> CurrencyConvert --> 1{IsTFN_Known} -- yes --> NotifyAto --> Deposit --> e((End))
+   1{IsTFN_Known} -- no --> TakeNonResidentTax --> Deposit
+   0{NeedToConvert} -- no --> 1{IsTFN_Known}
+   ```
+   ````
+
+As you can see _Temporalio.Graphs_ can even handle WF Decision nodes that are not natively supported by Temporal. See [Architectural Considerations page](https://github.com/oleg-shilo/Temporalio.Graphs/wiki/Architectural-Considerations#decision-nodes).
+
+The same WF graph definition visualization with Mermaid rendered:
+
+   ```mermaid
+   flowchart LR
+   s((Start)) --> Withdraw --> 0{NeedToConvert} -- yes --> CurrencyConvert --> 1{IsTFN_Known} -- yes --> NotifyAto --> Deposit --> e((End))
+   1{IsTFN_Known} -- no --> TakeNonResidentTax --> Deposit
+   0{NeedToConvert} -- no --> 1{IsTFN_Known}
+   ```  
+
+This repository contains the complete graph generation output [MoneyTransferWorkflow.grap](https://github.com/oleg-shilo/Temporalio.Graphs/blob/main/Samples/MoneyTransferWorker/MoneyTransferWorkflow.graph)that is produced by building the worker project in release mode. This is the same way you may want to integrate the generation of the static WF graph/diagram in your CI. 
+
+Note, that the complete graph generation output contains: 
+- Mermaid definition of the graph
+- The list of all graph unique execution paths
+- The graph validation warnings (e.g. activities defined in the WF but not executed during the run)
+
+You can control what content should be included in the graph output (e.g. limit output to Mermaid content only).
+
+## Graph generation compatible Workflow Definition 
+
+Note, WF decision is a special type of WF action (step) that requires a special way of declaring it. This is because Temporal does not recognise Decision as a first class citizen but instead lets the user encode WS decision nodes as simple programming language conditional statements. This works quite well as Temporal is not concerned about the graphs but only logs. 
+
+However, if you are building the graph and want to capture the decision node then you need to encode it as an Activity that returns either `"True"` or `"False"` strings. You will also need to mark this activity with a new attribute `DecisionAttribute`:
 
 ```c#
 [Activity]
@@ -63,10 +101,10 @@ public static string NeedToConvert(PaymentDetails details)
 }
 ```
 
-And this is how you can use this DecicionActvity:
+And this is how you can use this DecisionActvity:
 
 ```c#
-bool needToConvert = await this.Decision(() => BankingActivities.NeedToConvert(details));
+bool needToConvert = await WF.Decision(() => BankingActivities.NeedToConvert(details));
 
 if (needToConvert)
 {
@@ -74,15 +112,14 @@ if (needToConvert)
         () => BankingActivities.CurrencyConvertAsync(details), options);
 }
 ```
-Note the use of the extension method `Decision`, which converts the Activity return string into `bool` for convenient use in C# conditions.
+
+Some other syntactical alternatives as well as support for Temporal WaitContioions are described in the [Architectural Considerations page](https://github.com/oleg-shilo/Temporalio.Graphs/wiki/Architectural-Considerations).
 
 ### Graphs Output
 
-When the graph is generated the result is either printed in the console output or to the file. The result is a text that consist of three sections as on the screenshot below:
+When the graph output is a text that consists of three sections as in the [graph file](https://github.com/oleg-shilo/Temporalio.Graphs/blob/main/Samples/MoneyTransferWorker/MoneyTransferWorkflow.graph) captured in this repository.
 
-![image](https://github.com/user-attachments/assets/2ec48cfb-18b0-4a5c-9460-1ec1368dcbce)
-
-1. The first section is the actual WF graph. This is the primary graph generation result. In the section text each line represents a graph unique path. If there is no decision node in the WF graph then there is only one path possible. The path definition is captured in this simple format:
+1. The first section is the actual WF graph. This is the primary graph generation result. In the section text, each line represents a graph's unique path. If there is no decision node in the WF graph then there is only one path possible. The path definition is captured in this simple format:
 
    ```
    Start > step1_name > ... > stepN_name > End
@@ -103,10 +140,11 @@ When the graph is generated the result is either printed in the console output o
    Start > Withdraw > 0{NeedToConvert}:no > 1{IsTFN_Known}:no > TakeNonResidentTax > Deposit > End
    ```
 
-   You can use the graph definition to visualize WF in front-end app. Parsing/interpreting the definition is quite easy due to the very simple syntax.
+   You can use the graph definition to visualize WF in the front-end app. Parsing/interpreting the definition is quite easy due to the very simple syntax.
 
-2. The second section contains an alternative syntax of the WF definition - Mermaid syntax. It is a great way to verify the accuracy of the generated graph. It can also be used as a foundation for visualization of the live workflow (see interactive [visualization sample](https://www.cs-script.net/Temporalio.Graphs/Samples/wf.mermaid.sim.html)). 
-If you only want to verify the accuracy of te graph then paste the section content in any Mermaid rendering host. IE GitHub markdown document renders Mermaid diagrams natively. Below is the Mermaid specification from the screenshot above that is rendered by Github: 
+2. The second section contains the primary syntax of the WF definition - Mermaid syntax. It is a great way to verify the accuracy of the generated graph. It can also be used as a foundation for visualization of the live workflow (see interactive [visualization sample](https://www.cs-script.net/Temporalio.Graphs/Samples/wf.mermaid.sim.html)). 
+
+If you only want to verify the accuracy of the graph then paste the section content in any Mermaid rendering host. IE GitHub markdown document renders Mermaid diagrams natively. Below is the Mermaid specification from the screenshot above that is rendered by Github: 
 
    ````markdown
    ```mermaid
@@ -124,7 +162,7 @@ If you only want to verify the accuracy of te graph then paste the section conte
    0{NeedToConvert} -- no --> 1{IsTFN_Known}
    ```
 
-3. The third section contains validation result. The validation is performed at the end of the graph generation. The validation is a simple technique of verifying that all the Temporal Actions defined in the assembly are captured in the graph. If not, then it may mean that you made a mistake in your WF definition or just have some not needed WF actions defined.
+3. The third section contains validation results. The validation is performed at the end of the graph generation. The validation is a simple technique of verifying that all the Temporal Actions defined in the assembly are captured in the graph. If not, then it may mean that you made a mistake in your WF definition or just have some not needed WF actions defined.
 
    ```
    WARNING: the following activities are not present in the full WF graph:
@@ -186,45 +224,3 @@ sequenceDiagram
    deactivate wf
    deactivate wf-int
 ```
-
-
-## Prerequisites
-
-Before running this application, ensure you have the following installed:
-
-* [.NET 8.0 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) or later
-* [Temporal CLI](https://learn.temporal.io/getting_started/dotnet/dev_environment/)
-
-## Steps to get started
-
-1. _**Build the solution**_
-2. _**Start the WF worker**_
-   `MoneyTransferWorker.exe  -graph`
-   This will generate `MoneyTransferWorker.graph` file with the WF graph
-
-The WF worker will generate the unique execution graphs for the WF executed in the mocked mode. It will also generate the Mermaid diagram representing the whole DAG as well as the WF graphs validation result. The worker will be executed without connecting to the live Temporal Server. It will connect toi the inmemory server instead.
-
-Thus the worker assembly has no runtime dependency so it can be used to generate the graph on CI without any difficulties.
-
-The routine that triggers the mocked execution is part of the worker setup (`program.cs`):
-
-```c#
-bool isBuildingGraph = args.Contains("-graph");
-
-if (isBuildingGraph)
-{
-    interceptor.Context = new Temporalio.Graphs.ExecutionContext(
-        IsBuildingGraph: true,
-        ExitAfterBuildingGraph: true,
-        GraphOutputFile: typeof(MoneyTransferWorkflow).Assembly.Location.ChangeExtension(".graph"));
-
-    await workerOptions.ExecuteWorkerInMemory(
-        (MoneyTransferWorkflow wf) => wf.RunAsync(null));
-}
-else
-{
-   // normal execution
-}
-```
-
-If it is required to generate the graph of the running instance then you can achieve this by passing the `ExecutionContext` object to the `RunAsync` as a parameter from the client application. The instance of GraphBuilder interceptor will detect and handle the parameter for the client. You will need to add this parameter to the `RunAsync` signature.  
