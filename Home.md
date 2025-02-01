@@ -79,16 +79,37 @@ The same WF graph definition visualization with Mermaid rendered:
 
 This repository contains the complete graph generation output [MoneyTransferWorkflow.grap](https://github.com/oleg-shilo/Temporalio.Graphs/blob/main/Samples/MoneyTransferWorker/MoneyTransferWorkflow.graph) that is produced by building the worker project in release mode. This is the same way you may want to integrate the generation of the static WF graph/diagram in your CI. 
 
-Note, that the complete graph generation output contains: 
+Note, that the complete graph generation output contains, unless some of these outputs are disabled: 
 - Mermaid definition of the graph
 - The list of all graph unique execution paths
 - The graph validation warnings (e.g. activities defined in the WF but not executed during the run)
 
-You can control what content should be included in the graph output (e.g. limit output to Mermaid content only).
+You can control what content should be included in the graph output (e.g. limit output to Mermaid content only, enable validation).
+
+### How much mocking do you need
+
+The whole graph-building approach is based on the idea of mocking. You run your WF in a special mode where instead of executing your business logic the the WF actions are not executed but visited/touched. Thus the interceptor receives the request to execute the action, checks if the mode is building a graph but not a normal execution, records which action was requested and returns immediately without executing the action. This is how the default mocking works. Effectively it is the interceptor who does the mocking.
+
+This approach is simple and works very well. However, it will not work if one WF action (action-A) invokes another action (action-B). Simply because action-B will never be requested since action-A was not executed but mocked. If you are facing such a situation then you can shift mocking to the WF actions themselves. In this mode, all actions **will be** executed, but since you do not want your business logic (e.g. reading files from the folder) to be executed you will need to mock the action implementation. 
+
+```c#
+[Activity]
+public async Task<string> SampleActivityAsync(string dir)
+{
+    if (GraphBuilder.IsBuildingGraph)
+    {
+        // mock the business logic
+        return "";
+    }
+
+    // your normal business logic
+    . . .
+}
+```
 
 ## Graph generation compatible Workflow Definition 
 
-Note, a WF decision is a special type of WF action (step) that requires a special way of declaring it. This is because Temporal does not recognise Decision as a first-class citizen but instead lets the user encode WS decision nodes as simple programming language conditional statements. This works quite well as Temporal is not concerned about the graphs but only logs. 
+Note, that a WF decision is a special type of WF action (step) that requires a special way of declaring it. This is because Temporal does not recognise Decision as a first-class citizen but instead lets the user encode WS decision nodes as simple programming language conditional statements. This works quite well as Temporal is not concerned about the graphs but only logs. 
 
 However, if you are building the graph and want to capture the decision node then you need to encode it as an Activity that returns either `"True"` or `"False"` strings. You will also need to mark this activity with a new attribute `DecisionAttribute`:
 
